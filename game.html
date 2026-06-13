@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FlexGo 本地对弈</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <h1>FlexGo 本地对弈</h1>
+          <p>
+            以礼相待，落子有度。两手停子进入计分，标记死子后再行结算。
+          </p>
+        </div>
+        <nav>
+          <a href="index.html">棋盘工坊</a>
+          <a href="game.html">本地对弈</a>
+          <button class="secondary" id="openSheet">对局控制</button>
+        </nav>
+      </header>
+
+      <section class="match-layout">
+        <aside class="player-panel black" id="blackPanel">
+          <div class="player-name">黑棋</div>
+          <div class="clock-main" id="blackMain">00:00</div>
+          <div class="clock-sub" id="blackByo">读秒：--</div>
+        </aside>
+
+        <div class="center-stack">
+          <div class="panel mini-status">
+            <div class="status">
+              <span class="badge" id="turnBadge">黑棋执子</span>
+              <span id="infoLine"></span>
+            </div>
+            <div class="status" id="statusLine"></div>
+          </div>
+
+          <div class="board-shell">
+            <div class="board-wrap" id="boardWrap"></div>
+          </div>
+
+          <div id="scorePanel" class="score-panel hidden"></div>
+        </div>
+
+        <aside class="player-panel white" id="whitePanel">
+          <div class="player-name">白棋</div>
+          <div class="clock-main" id="whiteMain">00:00</div>
+          <div class="clock-sub" id="whiteByo">读秒：--</div>
+        </aside>
+      </section>
+
+      <footer>
+        已启用简单劫规则。计分时点击棋子可标记死子。
+      </footer>
+    </main>
+
+    <div id="controlSheet" class="bottom-sheet collapsed">
+      <div class="sheet-handle" id="sheetHandle"></div>
+      <div class="sheet-content">
+        <div class="sheet-section">
+          <h3>对局操作</h3>
+          <div class="actions">
+            <button id="passBtn">停一手</button>
+            <button class="secondary" id="undoBtn">悔棋</button>
+            <button class="secondary" id="resumeBtn">继续对弈</button>
+          </div>
+          <div class="actions">
+            <button id="resetGame">清空棋盘</button>
+            <button class="secondary" id="chooseBoard">更换棋盘</button>
+            <button class="secondary" id="clearDeadBtn">清除死子标记</button>
+          </div>
+        </div>
+
+        <div class="sheet-section">
+          <h3>计时设置</h3>
+          <label for="timeMode">计时模式</label>
+          <select id="timeMode">
+            <option value="countdown" selected>倒计时 + 读秒</option>
+            <option value="countup">正计时</option>
+          </select>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="mainTime">主时间（分钟）</label>
+              <input id="mainTime" type="number" min="0" step="1" value="10" />
+            </div>
+            <div class="field">
+              <label for="byoPeriods">读秒次数</label>
+              <input id="byoPeriods" type="number" min="0" step="1" value="5" />
+            </div>
+            <div class="field">
+              <label for="byoSeconds">读秒秒数</label>
+              <input id="byoSeconds" type="number" min="5" step="1" value="30" />
+            </div>
+          </div>
+        </div>
+
+        <div class="sheet-section">
+          <h3>规则</h3>
+          <label for="ruleSelect">计分规则</label>
+          <select id="ruleSelect">
+            <option value="chinese">中国规则（数子）</option>
+            <option value="japanese" selected>日本规则（数地）</option>
+            <option value="korean">韩国规则（数地）</option>
+          </select>
+
+          <label for="komiInput">贴目（白棋）</label>
+          <input id="komiInput" type="number" step="0.5" value="6.5" />
+        </div>
+      </div>
+    </div>
+
+    <div id="boardOverlay" class="board-overlay active">
+      <div class="board-overlay-card">
+        <div class="board-overlay-header">
+          <h2>选择棋盘</h2>
+          <p>预设棋盘在上，自定义棋盘在下。轻点预览，随即开局。</p>
+        </div>
+
+        <div class="board-section">
+          <h3>预设棋盘</h3>
+          <div id="presetGrid" class="board-grid"></div>
+        </div>
+
+        <div class="board-section">
+          <h3>自定义棋盘</h3>
+          <div id="customGrid" class="board-grid"></div>
+        </div>
+
+        <div class="board-overlay-actions">
+          <button id="startMatch">开始对局</button>
+          <button class="secondary" id="reloadBoards">刷新棋盘</button>
+          <button class="secondary" id="closeOverlay">暂不开始</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="./game.js"></script>
+  </body>
+</html>

@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FlexGo 棋盘工坊</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <h1>FlexGo 棋盘工坊</h1>
+          <p>
+            以从容之心雕琢棋盘。支持 5×5 至 25×25 的任意矩形棋盘，外界点可由你亲手勾勒。
+          </p>
+        </div>
+        <nav>
+          <a href="index.html">棋盘工坊</a>
+          <a href="game.html">本地对弈</a>
+          <button class="secondary" id="openDrawer">棋盘管理</button>
+        </nav>
+      </header>
+
+      <section class="board-stage">
+        <div class="board-shell">
+          <div class="board-wrap" id="boardWrap"></div>
+        </div>
+        <div class="board-hint">
+          <span class="hint-chip">在棋盘上轻点以勾勒外界点</span>
+          <span class="hint-chip">外界点不可落子，视作边界</span>
+        </div>
+      </section>
+
+      <footer>
+        棋盘尺寸上限为 25×25，所有设置仅保存于本机浏览器。
+      </footer>
+    </main>
+
+    <aside id="boardDrawer" class="drawer">
+      <div class="drawer-header">
+        <h2>棋盘配置</h2>
+        <button class="icon-btn" id="closeDrawer" aria-label="关闭">✕</button>
+      </div>
+      <div class="drawer-body">
+        <div class="field">
+          <label for="boardNameInput">棋盘名称</label>
+          <input id="boardNameInput" type="text" placeholder="为棋盘取一个雅称" />
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="widthInput">宽度</label>
+            <input id="widthInput" type="number" min="5" max="25" value="19" />
+          </div>
+          <div class="field">
+            <label for="heightInput">高度</label>
+            <input id="heightInput" type="number" min="5" max="25" value="19" />
+          </div>
+        </div>
+        <div class="helper-text">更改后将自动预览并保存草稿。</div>
+
+        <div class="drawer-actions">
+          <button id="newBoardBtn">新建棋盘</button>
+          <button class="secondary" id="saveBtn">保存棋盘</button>
+          <button class="secondary" id="saveAsBtn">另存为</button>
+        </div>
+
+        <div class="drawer-section">
+          <h3>预设棋盘</h3>
+          <div id="presetList" class="board-list"></div>
+        </div>
+        <div class="drawer-section">
+          <h3>自定义棋盘</h3>
+          <div id="customList" class="board-list"></div>
+        </div>
+      </div>
+    </aside>
+    <div id="drawerScrim" class="drawer-scrim"></div>
+
+    <script type="module">
+      import {
+        DEFAULT_CONFIG,
+        clampSize,
+        createBoardSvg,
+        buildOutsideSet,
+        getIntersectionFromEvent,
+        loadBoards,
+        saveBoards,
+        upsertBoard,
+        saveLastBoardId,
+        loadLastBoardId,
+        saveBoardDraft,
+        loadBoardDraft,
+        migrateLegacyConfig,
+      } from "./board.js";
+
+      const widthInput = document.getElementById("widthInput");
+      const heightInput = document.getElementById("heightInput");
+      const boardNameInput = document.getElementById("boardNameInput");
+      const boardWrap = document.getElementById("boardWrap");
+      const saveBtn = document.getElementById("saveBtn");
+      const saveAsBtn = document.getElementById("saveAsBtn");
+      const newBoardBtn = document.getElementById("newBoardBtn");
+      const presetList = document.getElementById("presetList");
+      const customList = document.getElementById("customList");
+      const openDrawer = document.getElementById("openDrawer");
+      const closeDrawer = document.getElementById("closeDrawer");
+      const drawerScrim = document.getElementById("drawerScrim");
+      const boardDrawer = document.getElementById("boardDrawer");
+      let boards = [];
+      let selectedBoardId = null;
+      let currentOutside = DEFAULT_CONFIG.outside.map((pt) => ({ ...pt }));
+      let outsideSet = buildOutsideSet(currentOutside);
+      let boardMeta = null;
+      let isInitializing = true;
+
+      const PREVIEW_SIZE = 180;
+      const PREVIEW_MARGIN = 20;
+
+      function getPreviewCellSize(config) {
+        const maxCells = Math.max(config.width - 1, config.height - 1, 1);
+        const cell = (PREVIEW_SIZE - PREVIEW_MARGIN * 2) / maxCells;
+        return Math.max(8, Math.min(24, cell));
+      }
+
+      function renderBoard(config) {
+        boardWrap.innerHTML = "";
+        const { svg, meta } = createBoardSvg(config);
+        svg.classList.remove("fade-in");
+        boardMeta = meta;
+        svg.addEventListener("click", handleBoardClick);
+        boardWrap.appendChild(svg);
+      }
+
+      function getConfigFromForm() {
+        const width = clampSize(Number(widthInput.value));
+        const height = clampSize(Number(heightInput.value));
+        const outside = currentOutside.filter(
+          (pt) => pt.row >= 0 && pt.row < height && pt.col >= 0 && pt.col < width
+        );
+        return { width, height, outside };
+      }
+
+      function syncForm(config) {
+        widthInput.value = config.width;
+        heightInput.value = config.height;
+        currentOutside = config.outside.map((pt) => ({ ...pt }));
+        outsideSet = buildOutsideSet(currentOutside);
+      }
+
+      function syncName(name) {
+        boardNameInput.value = name || "";
+      }
+
+      function renderBoardCard(boardItem, target) {
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = "board-list-item";
+        card.dataset.boardId = boardItem.id;
+        const preview = document.createElement("div");
+        preview.className = "board-list-preview";
+        const cellSize = getPreviewCellSize(boardItem.config);
+        const { svg } = createBoardSvg(boardItem.config, { cellSize, margin: PREVIEW_MARGIN });
+        svg.classList.remove("fade-in");
+        preview.appendChild(svg);
+        const meta = document.createElement("div");
+        meta.className = "board-list-meta";
+        const title = document.createElement("div");
+        title.className = "board-list-title";
+        title.textContent = boardItem.name;
+        const info = document.createElement("div");
+        info.className = "board-list-info";
+        info.textContent = `${boardItem.config.width}×${boardItem.config.height} · 外界 ${boardItem.config.outside.length}`;
+        meta.appendChild(title);
+        meta.appendChild(info);
+        card.appendChild(preview);
+        card.appendChild(meta);
+        card.addEventListener("click", () => {
+          selectBoard(boardItem.id);
+        });
+        target.appendChild(card);
+      }
+
+      function renderBoardLists() {
+        presetList.innerHTML = "";
+        customList.innerHTML = "";
+        boards.forEach((boardItem) => {
+          if (boardItem.preset) {
+            renderBoardCard(boardItem, presetList);
+          } else {
+            renderBoardCard(boardItem, customList);
+          }
+        });
+        highlightSelectedBoard();
+      }
+
+      function highlightSelectedBoard() {
+        document.querySelectorAll(".board-list-item").forEach((item) => {
+          item.classList.toggle("active", item.dataset.boardId === selectedBoardId);
+        });
+      }
+
+      function selectBoard(id) {
+        const board = boards.find((item) => item.id === id);
+        if (!board) return;
+        selectedBoardId = board.id;
+        syncForm(board.config);
+        syncName(board.name);
+        renderBoard(board.config);
+        saveLastBoardId(board.id);
+        saveDraft();
+        highlightSelectedBoard();
+      }
+
+      function handleBoardClick(event) {
+        if (!boardMeta) return;
+        const spot = getIntersectionFromEvent(event, boardMeta);
+        if (!spot) return;
+        const key = `${spot.row},${spot.col}`;
+        if (outsideSet.has(key)) {
+          currentOutside = currentOutside.filter(
+            (pt) => !(pt.row === spot.row && pt.col === spot.col)
+          );
+        } else {
+          currentOutside = [...currentOutside, { row: spot.row, col: spot.col }];
+        }
+        outsideSet = buildOutsideSet(currentOutside);
+        renderBoard(getConfigFromForm());
+        saveDraft();
+      }
+
+      saveBtn.addEventListener("click", () => {
+        const config = getConfigFromForm();
+        const name = boardNameInput.value.trim() || "未命名棋盘";
+        const selected = selectedBoardId && boards.find((item) => item.id === selectedBoardId);
+        const id = selected && selected.preset ? `custom-${Date.now()}` : (selectedBoardId || `custom-${Date.now()}`);
+        boards = upsertBoard(boards, { id, name, config, preset: false });
+        saveBoards(boards);
+        selectedBoardId = id;
+        saveLastBoardId(id);
+        syncForm(config);
+        syncName(name);
+        renderBoard(config);
+        saveDraft();
+        renderBoardLists();
+        saveBtn.textContent = "已保存";
+        setTimeout(() => {
+          saveBtn.textContent = "保存棋盘";
+        }, 1200);
+      });
+
+      saveAsBtn.addEventListener("click", () => {
+        const config = getConfigFromForm();
+        const name = boardNameInput.value.trim() || "未命名棋盘";
+        const id = `custom-${Date.now()}`;
+        boards = upsertBoard(boards, { id, name, config, preset: false });
+        saveBoards(boards);
+        selectedBoardId = id;
+        saveLastBoardId(id);
+        renderBoardLists();
+        saveBtn.textContent = "已另存";
+        setTimeout(() => {
+          saveBtn.textContent = "保存棋盘";
+        }, 1200);
+      });
+
+      newBoardBtn.addEventListener("click", () => {
+        selectedBoardId = null;
+        syncForm(DEFAULT_CONFIG);
+        syncName("");
+        renderBoard(DEFAULT_CONFIG);
+        saveDraft();
+        highlightSelectedBoard();
+      });
+
+      function saveDraft() {
+        if (isInitializing) return;
+        saveBoardDraft({
+          id: selectedBoardId,
+          name: boardNameInput.value.trim(),
+          config: getConfigFromForm(),
+        });
+      }
+
+      boardNameInput.addEventListener("input", saveDraft);
+      widthInput.addEventListener("input", () => {
+        const config = getConfigFromForm();
+        syncForm(config);
+        renderBoard(config);
+        saveDraft();
+      });
+      heightInput.addEventListener("input", () => {
+        const config = getConfigFromForm();
+        syncForm(config);
+        renderBoard(config);
+        saveDraft();
+      });
+
+      function openDrawerPanel() {
+        boardDrawer.classList.add("open");
+        drawerScrim.classList.add("active");
+      }
+
+      function closeDrawerPanel() {
+        boardDrawer.classList.remove("open");
+        drawerScrim.classList.remove("active");
+      }
+
+      openDrawer.addEventListener("click", openDrawerPanel);
+      closeDrawer.addEventListener("click", closeDrawerPanel);
+      drawerScrim.addEventListener("click", closeDrawerPanel);
+
+      migrateLegacyConfig();
+      boards = loadBoards();
+      const lastId = loadLastBoardId();
+      selectedBoardId = lastId || (boards[0] && boards[0].id);
+      renderBoardLists();
+      const draft = loadBoardDraft();
+      if (draft && draft.config) {
+        selectedBoardId = draft.id || selectedBoardId;
+        syncForm(draft.config);
+        syncName(draft.name);
+        renderBoard(draft.config);
+      } else if (selectedBoardId) {
+        const board = boards.find((item) => item.id === selectedBoardId);
+        if (board) {
+          syncForm(board.config);
+          syncName(board.name);
+          renderBoard(board.config);
+        } else {
+          syncForm(DEFAULT_CONFIG);
+          renderBoard(DEFAULT_CONFIG);
+        }
+      } else {
+        syncForm(DEFAULT_CONFIG);
+        renderBoard(DEFAULT_CONFIG);
+      }
+      highlightSelectedBoard();
+      isInitializing = false;
+    </script>
+  </body>
+</html>
